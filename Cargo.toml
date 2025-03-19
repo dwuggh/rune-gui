@@ -1,0 +1,37 @@
+[package]
+name = "rune-gui"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+members = [
+  "crate/grid",
+  "crate/events",
+  "crate/render",
+]
+
+[workspace.dependencies]
+anyhow = "1.0.93"
+log = "0.4.22"
+peniko = "0.3.1"
+kurbo = "0.11.1"
+skrifa = "0.26.5"
+thiserror = "2.0.11"
+fontdb = "0.23.0"
+
+rune-events = { path = "crate/events" }
+render = { path = "crate/render" }
+
+[dependencies]
+crossbeam = "0.8.4"
+env_logger = "0.11.5"
+pollster = "0.4.0"
+vello = { path = "../vello/vello" }
+winit = "0.30.5"
+grid = { path = "crate/grid" }
+anyhow = { "workspace" = true }
+log = { "workspace" = true }
+thiserror = { "workspace" = true }
+render = { "workspace" = true }
+rune-events = { "workspace" = true }
+
