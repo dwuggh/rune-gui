@@ -1,5 +1,6 @@
-mod vello_renderer;
+use rune_gui::run;
 
 fn main() {
-    println!("Hello, world!");
+    env_logger::init();
+    // run().unwrap();
 }

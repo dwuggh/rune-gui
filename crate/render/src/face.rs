@@ -1,9 +1,15 @@
-use fxhash::FxHashSet;
-use peniko::Color;
-use skrifa::MetadataProvider;
-use thiserror::Error;
+use std::ops::RangeBounds;
 
-use crate::font::{Font, FontRes, FontSystem};
+use crate::peniko::Color;
+use fxhash::FxHashSet;
+use masonry::{
+    parley::{
+        self, FontFamily, FontStyle, FontWeight, FontWidth, GenericFamily, RangedBuilder,
+        StyleProperty, fontique::FontInfo,
+    },
+    peniko::{self, Brush, color},
+};
+use thiserror::Error;
 
 // pub use crate::manager::FaceManager;
 pub use crate::map::FaceMap;
@@ -43,9 +49,9 @@ pub struct Face {
     pub font_family: Option<Vec<FamilyOwned>>,
 
     // f: fontdb::Family,
-    pub stretch: Option<fontdb::Stretch>,
-    pub weight: Option<fontdb::Weight>,
-    pub style: Option<fontdb::Style>,
+    pub stretch: Option<FontWidth>,
+    pub weight: Option<FontWeight>,
+    pub style: Option<FontStyle>,
 
     /// 9. Whether or not characters should be underlined, and in what color.
     pub underlined_color: Option<Color>,
@@ -89,7 +95,7 @@ impl Face {
 
     /// Parse hex string to Color
     pub fn string_to_color(s: &str) -> Option<Color> {
-        let color = peniko::color::parse_color(s).ok()?;
+        let color = color::parse_color(s).ok()?;
         let color = Color::new(color.components);
         Some(color)
     }
@@ -105,144 +111,29 @@ impl Face {
         }
     }
 
-    /// Convert fontdb::Family to String
-    pub fn family_to_string(family: &fontdb::Family) -> String {
-        match family {
-            fontdb::Family::Name(name) => name.to_string(),
-            fontdb::Family::Serif => "serif".to_string(),
-            fontdb::Family::SansSerif => "sans-serif".to_string(),
-            fontdb::Family::Cursive => "cursive".to_string(),
-            fontdb::Family::Fantasy => "fantasy".to_string(),
-            fontdb::Family::Monospace => "monospace".to_string(),
-        }
-    }
-
-    /// Convert String to fontdb::Family
-    pub fn string_to_family(s: &str) -> fontdb::Family {
-        match s.to_lowercase().as_str() {
-            "serif" => fontdb::Family::Serif,
-            "sans-serif" => fontdb::Family::SansSerif,
-            "cursive" => fontdb::Family::Cursive,
-            "fantasy" => fontdb::Family::Fantasy,
-            "monospace" => fontdb::Family::Monospace,
-            _ => fontdb::Family::Name(s),
-        }
-    }
-
-    /// Convert stretch to String
-    pub fn stretch_to_string(stretch: fontdb::Stretch) -> String {
-        match stretch {
-            fontdb::Stretch::UltraCondensed => "ultra-condensed",
-            fontdb::Stretch::ExtraCondensed => "extra-condensed",
-            fontdb::Stretch::Condensed => "condensed",
-            fontdb::Stretch::SemiCondensed => "semi-condensed",
-            fontdb::Stretch::Normal => "normal",
-            fontdb::Stretch::SemiExpanded => "semi-expanded",
-            fontdb::Stretch::Expanded => "expanded",
-            fontdb::Stretch::ExtraExpanded => "extra-expanded",
-            fontdb::Stretch::UltraExpanded => "ultra-expanded",
-        }
-        .to_string()
-    }
-
-    /// Convert String to stretch
-    pub fn string_to_stretch(s: &str) -> Option<fontdb::Stretch> {
-        match s.to_lowercase().as_str() {
-            "ultra-condensed" => Some(fontdb::Stretch::UltraCondensed),
-            "extra-condensed" => Some(fontdb::Stretch::ExtraCondensed),
-            "condensed" => Some(fontdb::Stretch::Condensed),
-            "semi-condensed" => Some(fontdb::Stretch::SemiCondensed),
-            "normal" => Some(fontdb::Stretch::Normal),
-            "semi-expanded" => Some(fontdb::Stretch::SemiExpanded),
-            "expanded" => Some(fontdb::Stretch::Expanded),
-            "extra-expanded" => Some(fontdb::Stretch::ExtraExpanded),
-            "ultra-expanded" => Some(fontdb::Stretch::UltraExpanded),
-            _ => None,
-        }
-    }
-
-    /// Convert weight to String
-    pub fn weight_to_string(weight: fontdb::Weight) -> String {
-        weight.0.to_string()
-    }
-
-    /// Convert String to weight
-    pub fn string_to_weight(s: &str) -> Option<fontdb::Weight> {
-        s.parse::<u16>().ok().map(fontdb::Weight)
-    }
-
-    /// Convert style to String
-    pub fn style_to_string(style: fontdb::Style) -> String {
-        match style {
-            fontdb::Style::Normal => "normal",
-            fontdb::Style::Italic => "italic",
-            fontdb::Style::Oblique => "oblique",
-        }
-        .to_string()
-    }
-
-    /// Convert String to style
-    pub fn string_to_style(s: &str) -> Option<fontdb::Style> {
-        match s.to_lowercase().as_str() {
-            "normal" => Some(fontdb::Style::Normal),
-            "italic" => Some(fontdb::Style::Italic),
-            "oblique" => Some(fontdb::Style::Oblique),
-            _ => None,
-        }
-    }
-
     pub fn new(name: &str, fg: Color, bg: Color, font_size: f32) -> Self {
         Self {
             name: name.to_string(),
             foregroud_color: Some(fg),
             background_color: Some(bg),
             font_size: Some(font_size),
-            stretch: Some(fontdb::Stretch::Normal),
-            weight: Some(fontdb::Weight::NORMAL),
-            style: Some(fontdb::Style::Normal),
+            stretch: Some(FontWidth::NORMAL),
+            weight: Some(FontWeight::NORMAL),
+            style: Some(FontStyle::Normal),
             ..Default::default()
         }
     }
 
-    pub fn set_font_families(&mut self, font_families: &[fontdb::Family]) {
+    pub fn set_font_families(&mut self, font_families: &[FontFamily]) {
         self.font_family = Some(font_families.into_iter().map(FamilyOwned::from).collect())
     }
-
-    fn resolve_font(&self, font_system: &mut FontSystem) -> anyhow::Result<FontRes> {
-        let families_owned = match &self.font_family {
-            Some(families_owned) => families_owned as &[FamilyOwned],
-            _ => &[],
-        };
-        let families: Vec<fontdb::Family> = families_owned
-            .into_iter()
-            .map(FamilyOwned::as_ref)
-            .collect();
-
-        // TODO better defaults
-        let weight = self.weight.unwrap_or_default();
-        let stretch = self.stretch.unwrap_or_default();
-        let style = self.style.unwrap_or_default();
-
-        font_system.query_and_load(&fontdb::Query {
-            families: &families,
-            weight,
-            stretch,
-            style,
-        })
-    }
-
-    // pub fn realize(&self, font_system: &mut FontSystem, facemap: &FaceMap) -> RealizedFace {
-    //     let mut result = RealizedFace::empty();
-    //     result.update_recursive(self, font_system, facemap);
-    //     result
-    // }
 }
 
 /// Realized face. see dispextern.h:1705
 #[derive(Debug, Clone)]
 pub struct RealizedFace {
     pub id: u64,
-    pub font: Option<Font>,
+    pub font: FontInfo,
     /// in emacs, this is determined by the height attribute in face
     /// and font_size attribute in font.
     /// We directly use one font size for one face.
@@ -250,6 +141,38 @@ pub struct RealizedFace {
     pub fg: Color,
     pub bg: Color,
     // pub box_color: Color,
+}
+
+impl Face {
+    pub fn build_style<B: masonry::parley::Brush>(
+        &self,
+        builder: &mut RangedBuilder<'_, B>,
+        range: impl RangeBounds<usize> + Clone,
+    ) {
+        if let Some(families) = &self.font_family {
+            for f in families {
+                builder.push(f, range.clone());
+            }
+        }
+        if let Some(font_size) = self.font_size {
+            builder.push(StyleProperty::FontSize(font_size), range.clone());
+        }
+
+        if let Some(width) = self.stretch {
+            builder.push(StyleProperty::FontWidth(width), range.clone());
+        }
+        if let Some(weight) = self.weight {
+            builder.push(StyleProperty::FontWeight(weight), range.clone());
+        }
+        if let Some(style) = self.style {
+            builder.push(StyleProperty::FontStyle(style), range.clone());
+        }
+        if let Some(fg) = self.foregroud_color {
+            // builder.push(StyleProperty::Brush(Brush::Solid(fg)), range.clone());
+        }
+        // builder.push_default();
+        // builder.push(StyleProperty::FontSize(self.font_size), range);
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -261,73 +184,46 @@ pub enum FamilyOwned {
     /// _Regular_, etc.
     ///
     /// Localized names are allowed.
-    Name(String),
-
-    /// Serif fonts represent the formal text style for a script.
-    Serif,
-
-    /// Glyphs in sans-serif fonts, as the term is used in CSS, are generally low contrast
-    /// and have stroke endings that are plain — without any flaring, cross stroke,
-    /// or other ornamentation.
-    SansSerif,
-
-    /// Glyphs in cursive fonts generally use a more informal script style,
-    /// and the result looks more like handwritten pen or brush writing than printed letterwork.
-    Cursive,
-
-    /// Fantasy fonts are primarily decorative or expressive fonts that
-    /// contain decorative or expressive representations of characters.
-    Fantasy,
-
-    /// The sole criterion of a monospace font is that all glyphs have the same fixed width.
-    Monospace,
+    Named(String),
+    Generic(GenericFamily),
 }
 
 impl FamilyOwned {
     pub fn new(name: &str) -> Self {
-        Self::Name(name.to_string())
+        Self::Named(name.to_string())
     }
+}
 
-    pub fn as_ref(&self) -> fontdb::Family {
-        match &self {
-            FamilyOwned::Name(name) => fontdb::Family::Name(name),
-            FamilyOwned::Serif => fontdb::Family::Serif,
-            FamilyOwned::SansSerif => fontdb::Family::SansSerif,
-            FamilyOwned::Cursive => fontdb::Family::Cursive,
-            FamilyOwned::Fantasy => fontdb::Family::Fantasy,
-            FamilyOwned::Monospace => fontdb::Family::Monospace,
+impl<'a> Into<FontFamily<'a>> for &'a FamilyOwned {
+    fn into(self) -> FontFamily<'a> {
+        match self {
+            FamilyOwned::Named(name) => FontFamily::Named(name.into()),
+            FamilyOwned::Generic(generic_family) => FontFamily::Generic(*generic_family),
         }
     }
 }
 
-impl<'a> Into<fontdb::Family<'a>> for &'a FamilyOwned {
-    fn into(self) -> fontdb::Family<'a> {
-        self.as_ref()
+impl<'a> From<&FontFamily<'a>> for FamilyOwned {
+    fn from(value: &FontFamily<'a>) -> Self {
+        match value {
+            FontFamily::Named(cow) => FamilyOwned::Named(cow.to_string()),
+            FontFamily::Generic(generic_family) => FamilyOwned::Generic(*generic_family),
+        }
+    }
+}
+
+impl<'a, B: parley::Brush> Into<StyleProperty<'a, B>> for &'a FamilyOwned {
+    fn into(self) -> StyleProperty<'a, B> {
+        let f: FontFamily = self.into();
+        f.into()
     }
 }
 
 impl Into<String> for &FamilyOwned {
     fn into(self) -> String {
         match self {
-            FamilyOwned::Name(name) => name.clone(),
-            FamilyOwned::Serif => "serif".to_string(),
-            FamilyOwned::SansSerif => "sans-serif".to_string(),
-            FamilyOwned::Cursive => "cursive".to_string(),
-            FamilyOwned::Fantasy => "fantasy".to_string(),
-            FamilyOwned::Monospace => "monospace".to_string(),
-        }
-    }
-}
-
-impl From<&fontdb::Family<'_>> for FamilyOwned {
-    fn from(value: &fontdb::Family) -> Self {
-        match value {
-            fontdb::Family::Name(name) => Self::Name(name.to_string()),
-            fontdb::Family::Serif => Self::Serif,
-            fontdb::Family::SansSerif => Self::SansSerif,
-            fontdb::Family::Cursive => Self::Cursive,
-            fontdb::Family::Fantasy => Self::Fantasy,
-            fontdb::Family::Monospace => Self::Monospace,
+            FamilyOwned::Named(name) => name.clone(),
+            FamilyOwned::Generic(family) => family.to_string(),
         }
     }
 }
@@ -356,24 +252,24 @@ pub enum FaceError {
     Other(String),
 }
 
-/// Calculate line height and width given a font reference and a font size.
-///
-/// The calculation takes into account the font size and the font's metrics.
-/// The line height is the sum of the ascent, descent, and leading of the font.
-/// The width is the average width of the font.
-///
-/// The function returns a tuple of two values:
-///
-/// - The first value is the line height.
-/// - The second value is the width, don't know when it is None.
-pub(crate) fn calc_line_height_and_width(
-    font_ref: skrifa::FontRef,
-    font_size: f32,
-) -> (f32, Option<f32>) {
-    let settings: Vec<(&str, f32)> = Vec::new();
-    let var_loc = font_ref.axes().location(settings.iter().copied());
-    let font_metric = font_ref.metrics(skrifa::instance::Size::new(font_size), &var_loc);
-    let line_height = font_metric.ascent - font_metric.descent + font_metric.leading;
-    let width = font_metric.average_width;
-    (line_height, width)
-}
+// Calculate line height and width given a font reference and a font size.
+
+// The calculation takes into account the font size and the font's metrics.
+// The line height is the sum of the ascent, descent, and leading of the font.
+// The width is the average width of the font.
+
+// The function returns a tuple of two values:
+
+// - The first value is the line height.
+// - The second value is the width, don't know when it is None.
+// pub(crate) fn calc_line_height_and_width(
+//     font_ref: skrifa::FontRef,
+//     font_size: f32,
+// ) -> (f32, Option<f32>) {
+//     let settings: Vec<(&str, f32)> = Vec::new();
+//     let var_loc = font_ref.axes().location(settings.iter().copied());
+//     let font_metric = font_ref.metrics(skrifa::instance::Size::new(font_size), &var_loc);
+//     let line_height = font_metric.ascent - font_metric.descent + font_metric.leading;
+//     let width = font_metric.average_width;
+//     (line_height, width)
+// }

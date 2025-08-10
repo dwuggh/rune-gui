@@ -4,11 +4,10 @@ use fxhash::FxHashMap;
 
 use crate::face::{Face, FaceId};
 
-
 /// a wrapper of hashmap of faces, with ID generation.
 #[derive(Debug, Clone, Default)]
 pub struct FaceMap {
-    inner: FxHashMap<FaceId, Face>
+    inner: FxHashMap<FaceId, Face>,
 }
 
 impl FaceMap {

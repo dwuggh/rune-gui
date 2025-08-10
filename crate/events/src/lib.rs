@@ -1,5 +1,7 @@
-
-pub use serde::{Serialize, Deserialize};
+pub use serde::{Deserialize, Serialize};
+pub mod ui_events;
+pub use keyboard_types;
+pub use ui_events::{Ime, InputEvent, TextEvent};
 
 #[derive(Debug, Clone, Serialize, Deserialize, Copy)]
 pub struct Rect {
@@ -10,11 +12,11 @@ pub struct Rect {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Copy)]
-pub struct CursorChange{
+pub struct CursorChange {
     pub old_id: u64,
     pub new_id: u64,
     pub old_pos: u64,
-    pub new_pos: u64
+    pub new_pos: u64,
 }
 
 /// command from core send to UI
@@ -28,7 +30,7 @@ pub enum Command {
     GridDelete {
         id: u64,
         pos: u64,
-        len: u64
+        len: u64,
     },
     NewFrame {
         id: u64,
@@ -36,7 +38,7 @@ pub enum Command {
     },
     IntervalUpdate {
         id: u64,
-        intervals: Vec<Interval>
+        intervals: Vec<Interval>,
     },
     CursorChange(CursorChange),
     FocusChange(u64),
@@ -44,7 +46,7 @@ pub enum Command {
     UpdateWindowContent {
         wid: u64,
         content: String,
-        intervals: Option<Vec<Interval>>
+        intervals: Option<Vec<Interval>>,
     },
 }
 
@@ -52,11 +54,7 @@ pub enum Command {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Event {
     KeyInput(KeyInput),
-    RequestBufferContent {
-        buffer: u64,
-        start: u64,
-        len: u64
-    },
+    RequestBufferContent { buffer: u64, start: u64, len: u64 },
     RequestCursorChange(CursorChange),
     Exit,
 }
@@ -64,9 +62,8 @@ pub enum Event {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KeyInput {
     pub key: char,
-    pub modifier: ModifiersState
+    pub modifier: ModifiersState,
 }
-
 
 #[derive(Debug, Clone, Serialize, Deserialize, Copy)]
 pub struct ModifiersState {
@@ -78,7 +75,12 @@ pub struct ModifiersState {
 
 impl ModifiersState {
     pub fn new(shft: bool, ctrl: bool, meta: bool, supr: bool) -> Self {
-        Self { shft, ctrl, meta, supr }
+        Self {
+            shft,
+            ctrl,
+            meta,
+            supr,
+        }
     }
 }
 

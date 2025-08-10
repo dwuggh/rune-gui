@@ -2,7 +2,7 @@
 
 // use crate::FaceId;
 
-use skrifa::GlyphId;
+// use skrifa; use skrifa::GlyphId;
 
 use crate::face::FaceId;
 

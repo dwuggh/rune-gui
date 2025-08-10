@@ -6,10 +6,8 @@ edition = "2024"
 [dependencies]
 anyhow = { "workspace" = true }
 thiserror = { "workspace" = true }
-kurbo = { "workspace" = true }
-peniko = { "workspace" = true }
-skrifa = { "workspace" = true }
+masonry = { "workspace" = true }
 log = { "workspace" = true }
-fontdb = { "workspace" = true }
+rune-events = { "workspace" = true }
 fxhash = "0.2.1"
-fontique = "0.3.0"
+taffy = "0.8.3"

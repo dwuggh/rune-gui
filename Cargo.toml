@@ -5,7 +5,7 @@ edition = "2024"
 
 [workspace]
 members = [
-  "crate/grid",
+  # "crate/grid",
   "crate/events",
   "crate/render",
 ]
@@ -13,11 +13,8 @@ members = [
 [workspace.dependencies]
 anyhow = "1.0.93"
 log = "0.4.22"
-peniko = "0.3.1"
-kurbo = "0.11.1"
-skrifa = "0.26.5"
 thiserror = "2.0.11"
-fontdb = "0.23.0"
+masonry = { path = "../../xilem/masonry" }
 
 rune-events = { path = "crate/events" }
 render = { path = "crate/render" }
@@ -26,12 +23,22 @@ render = { path = "crate/render" }
 crossbeam = "0.8.4"
 env_logger = "0.11.5"
 pollster = "0.4.0"
-vello = { path = "../vello/vello" }
-winit = "0.30.5"
-grid = { path = "crate/grid" }
+# grid = { path = "crate/grid" }
+masonry_winit = { path = "../../xilem/masonry_winit" }
+masonry = { "workspace" = true }
 anyhow = { "workspace" = true }
 log = { "workspace" = true }
 thiserror = { "workspace" = true }
 render = { "workspace" = true }
 rune-events = { "workspace" = true }
+criterion = "0.7.0"
+anymore = "1.0.0"
 
+
+[[bench]]
+name = "parley"
+harness = false
+
+[dev-dependencies]
+lipsum = "0.9.1"
+rand = "0.8.5"
