@@ -7,7 +7,7 @@ use masonry::{
         self, FontFamily, FontStyle, FontWeight, FontWidth, GenericFamily, RangedBuilder,
         StyleProperty, fontique::FontInfo,
     },
-    peniko::{self, Brush, color},
+    peniko::color,
 };
 use thiserror::Error;
 

@@ -1,13 +1,9 @@
-[package]
-name = "rune-gui"
-version = "0.1.0"
-edition = "2024"
-
 [workspace]
+resolver = "3"
 members = [
-  # "crate/grid",
-  "crate/events",
-  "crate/render",
+  "crates/events",
+  "crates/render",
+  "rune-gui",
 ]
 
 [workspace.dependencies]
@@ -15,30 +11,8 @@ anyhow = "1.0.93"
 log = "0.4.22"
 thiserror = "2.0.11"
 masonry = { path = "../../xilem/masonry" }
-
-rune-events = { path = "crate/events" }
-render = { path = "crate/render" }
-
-[dependencies]
-crossbeam = "0.8.4"
-env_logger = "0.11.5"
-pollster = "0.4.0"
-# grid = { path = "crate/grid" }
 masonry_winit = { path = "../../xilem/masonry_winit" }
-masonry = { "workspace" = true }
-anyhow = { "workspace" = true }
-log = { "workspace" = true }
-thiserror = { "workspace" = true }
-render = { "workspace" = true }
-rune-events = { "workspace" = true }
-criterion = "0.7.0"
-anymore = "1.0.0"
+xilem = { path = "../../xilem/xilem" }
 
-
-[[bench]]
-name = "parley"
-harness = false
-
-[dev-dependencies]
-lipsum = "0.9.1"
-rand = "0.8.5"
+rune-events = { path = "crates/events" }
+render = { path = "crates/render" }

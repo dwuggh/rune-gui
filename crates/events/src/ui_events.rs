@@ -74,12 +74,12 @@ pub enum InputEvent {
     PointerEvent,
 }
 
-pub trait EventHandler {
-    fn handle_event(&mut self, event: InputEvent) -> anyhow::Result<()>;
+pub trait EventHandler: Send + Sync {
+    fn handle_event(&self, event: InputEvent) -> anyhow::Result<()>;
 }
 
-impl<T: FnMut(InputEvent) -> anyhow::Result<()>> EventHandler for T {
-    fn handle_event(&mut self, event: InputEvent) -> anyhow::Result<()> {
+impl<T: Fn(InputEvent) -> anyhow::Result<()> + Send + Sync> EventHandler for T {
+    fn handle_event(&self, event: InputEvent) -> anyhow::Result<()> {
         self(event)
     }
 }

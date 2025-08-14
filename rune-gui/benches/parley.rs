@@ -1,5 +1,5 @@
-use criterion::{Bencher, Criterion, Throughput, black_box, criterion_group, criterion_main};
-use lipsum::{lipsum, lipsum_with_rng};
+use criterion::{Bencher, Criterion, Throughput, criterion_group, criterion_main};
+use lipsum::lipsum_with_rng;
 use masonry::core::BrushIndex;
 use masonry::parley;
 use parley::{FontWeight, StyleProperty};
@@ -9,8 +9,7 @@ use rand::{Rng, SeedableRng};
 use render::parley::FontStyle;
 
 fn generate_text(n: usize, rng: &mut StdRng) -> String {
-    let text = lipsum_with_rng(rng, n);
-    text
+    lipsum_with_rng(rng, n)
 }
 
 fn generate_random_style(rng: &mut impl Rng) -> StyleProperty<'_, BrushIndex> {

@@ -2,7 +2,7 @@ use crate::parley;
 use crate::peniko;
 use peniko::Color;
 
-use crate::face::{Face, FaceError, FaceId, FamilyOwned};
+use crate::face::{Face, FamilyOwned};
 use crate::map::FaceMap;
 
 #[derive(Debug)]

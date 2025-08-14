@@ -1,23 +1,29 @@
 use std::sync::{Arc, RwLock};
 
 use action::UpdateAction;
-use frame::EmacsFrame;
 use masonry::core::{ErasedAction, NewWidget, WidgetId};
 use masonry::theme::default_property_set;
-use masonry_winit::app::{AppDriver, DriverCtx, MasonryState, MasonryUserEvent, WindowId};
+use masonry_winit::app::{
+    AppDriver, DriverCtx, MasonryState, MasonryUserEvent, NewWindow, WindowId,
+};
 use masonry_winit::winit;
 
 use masonry_winit::winit::event_loop::{EventLoop, EventLoopProxy};
 use masonry_winit::winit::window::Window;
 
 pub mod action;
+pub mod app;
 mod frame;
 mod gpu_resources;
 mod vello_renderer;
+mod view;
+mod widget;
 
-pub use frame::EmacsBuffer;
+pub use render;
 use render::viewmodel::ViewModel;
-use rune_events::ui_events::EventHandler;
+pub use rune_events;
+pub use rune_events::ui_events::EventHandler;
+use widget::EmacsFrame;
 
 pub struct Driver {
     viewmodel: Arc<RwLock<ViewModel>>,
@@ -134,17 +140,21 @@ pub fn create_event_loop() -> anyhow::Result<EventLoop<MasonryUserEvent>> {
 }
 
 pub fn build_app(
-    event_handler: Box<dyn EventHandler>,
+    event_handler: Arc<dyn EventHandler>,
     event_loop: &EventLoop<MasonryUserEvent>,
 ) -> anyhow::Result<(App, EventReceiver)> {
     let viewmodel = Arc::new(RwLock::new(ViewModel::new()));
-    let frame = EmacsFrame::new(Arc::clone(&viewmodel), event_handler);
+    let frame = EmacsFrame::new(Arc::clone(&viewmodel), 0, event_handler);
 
     let window_attributes = Window::default_attributes().with_title("rune");
     let window_id = WindowId::next();
     let widget = NewWidget::new(frame).erased();
     let widget_id = widget.id();
-    let frames = vec![(window_id, window_attributes, widget)];
+    let frames = vec![NewWindow {
+        id: window_id,
+        attributes: window_attributes,
+        root_widget: widget,
+    }];
     let masonry_state =
         MasonryState::new(event_loop.create_proxy(), frames, default_property_set());
     let driver = Driver::new(viewmodel);
