@@ -1,23 +1,28 @@
+use std::sync::{Arc, Mutex};
+
+use render::{viewmodel::Window, FaceMap};
 use xilem::{
-    Pod, ViewCtx,
-    core::{View, ViewMarker},
+    core::{View, ViewMarker}, Pod, ViewCtx
 };
 
-use crate::widget::EmacsWindow;
+use crate::{app::AppData, widget::EmacsWindow};
 
+#[derive(Clone, Debug)]
 pub struct WindowView {
-    window_id: u64,
-
+    pub window_id: u64,
+    pub window: Window,
+    pub face_map: Arc<Mutex<FaceMap>>,
 }
 
 impl ViewMarker for WindowView {}
-impl<State, Action> View<State, Action, ViewCtx> for WindowView {
+impl<Action> View<AppData, Action, ViewCtx> for WindowView {
     type Element = Pod<EmacsWindow>;
 
-    type ViewState = ();
+    type ViewState = WindowViewState;
 
-    fn build(&self, ctx: &mut ViewCtx, app_state: &mut State) -> (Self::Element, Self::ViewState) {
-        todo!()
+    fn build(&self, ctx: &mut ViewCtx, app_state: &mut AppData) -> (Self::Element, Self::ViewState) {
+        let widget = ctx.create_pod(EmacsWindow::new(&self.window, self.face_map.clone(), app_state.brush_map.clone()));
+        (widget, None)
     }
 
     fn rebuild(
@@ -25,10 +30,14 @@ impl<State, Action> View<State, Action, ViewCtx> for WindowView {
         prev: &Self,
         view_state: &mut Self::ViewState,
         ctx: &mut ViewCtx,
-        element: xilem::core::Mut<'_, Self::Element>,
-        app_state: &mut State,
+        mut element: xilem::core::Mut<'_, Self::Element>,
+        app_state: &mut AppData,
     ) {
-        todo!()
+        let need_relayout = element.widget.data.content.upgrade().is_none();
+        element.widget.data = self.window.clone();
+        if need_relayout {
+            element.ctx.request_render();
+        }
     }
 
     fn teardown(
@@ -36,9 +45,11 @@ impl<State, Action> View<State, Action, ViewCtx> for WindowView {
         view_state: &mut Self::ViewState,
         ctx: &mut ViewCtx,
         element: xilem::core::Mut<'_, Self::Element>,
-        app_state: &mut State,
+        app_state: &mut AppData,
     ) {
-        todo!()
+        // *view_state = Some(*element.widget);
+        // drop(element);
+        // todo!()
     }
 
     fn message(
@@ -46,8 +57,10 @@ impl<State, Action> View<State, Action, ViewCtx> for WindowView {
         view_state: &mut Self::ViewState,
         message: &mut xilem::core::MessageContext,
         element: xilem::core::Mut<'_, Self::Element>,
-        app_state: &mut State,
+        app_state: &mut AppData,
     ) -> xilem::core::MessageResult<Action> {
         todo!()
     }
 }
+
+type WindowViewState = Option<EmacsWindow>;

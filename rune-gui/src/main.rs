@@ -1,28 +1,59 @@
 use std::{
-    collections::HashMap,
-    sync::{Arc, RwLock},
+    collections::{HashMap, HashSet},
+    sync::{Arc, Mutex, RwLock},
 };
 
-use render::frame_layout::FrameLayout;
-use render::viewmodel::{FrameState, TextBuffer, ViewModel, Window, WindowContent};
+use render::{face::{Face, TextBrush}, peniko, viewmodel::{FrameState, TextBuffer, ViewModel, Window, WindowContent}, FaceMap, Field};
+use render::{frame_layout::FrameLayout, taffy::NodeId};
 use rune_events::{InputEvent, TextEvent};
 use rune_gui::{
-    EventHandler,
-    app::{AppData, app_logic},
+    app::{app_logic, AppData, RX}, view::{frame, FrameView}, EventHandler
 };
-use xilem::{EventLoop, Xilem};
+use xilem::{
+    EventLoop, WidgetView, WindowOptions, Xilem,
+    core::fork,
+    tokio::{
+        self,
+        sync::mpsc::{Receiver, Sender, UnboundedReceiver, unbounded_channel},
+    },
+    view::task,
+};
 
 struct SimpleHandler {
-    vm: Arc<RwLock<ViewModel>>,
     frame_layout: FrameLayout,
+    windows: Mutex<HashSet<NodeId>>,
+    tx: tokio::sync::mpsc::Sender<ViewModel>,
+    faces: Arc<Mutex<FaceMap>>,
+    window_content: Arc<WindowContent>,
 }
 
 unsafe impl Send for SimpleHandler {}
 unsafe impl Sync for SimpleHandler {}
 
 impl SimpleHandler {
-    fn new(vm: Arc<RwLock<ViewModel>>, frame_layout: FrameLayout) -> Self {
-        Self { vm, frame_layout }
+    fn new(frame_layout: FrameLayout, tx: tokio::sync::mpsc::Sender<ViewModel>) -> Self {
+        let mut windows = HashSet::new();
+        windows.insert(frame_layout.main);
+        let windows = Mutex::new(windows);
+        let mut faces = FaceMap::default();
+        let mut face = Face::new("default", 14.);
+        face.brush = TextBrush::default();
+        face.brush.foreground = Field::Explicit(Some(peniko::Color::BLACK));
+        let face_name = face.name.clone();
+        faces.insert(face);
+        let spans = vec![((0..3), face_name)];
+        let window_content = WindowContent::TextBuffer(TextBuffer {
+            text: "test".to_string(),
+            spans,
+        });
+        let window_content = Arc::new(window_content);
+        Self {
+            frame_layout,
+            tx,
+            windows,
+            faces: Arc::new(Mutex::new(faces)),
+            window_content,
+        }
     }
 }
 
@@ -31,24 +62,17 @@ impl EventHandler for SimpleHandler {
         match event {
             InputEvent::TextEvent(text_event) => {
                 if let TextEvent::Keyboard(key) = text_event {
-                    let mut vm = self.vm.write().unwrap();
+                    // let mut vm = self.vm.write().unwrap();
 
-                    let vm_dbg = vm.get_main_frame().unwrap();
-                    // println!("viewmodel: {:?} windows len: {}", vm_dbg, vm_dbg.windows.len());
+                    let vm = self
+                        .frame_layout
+                        .gen_viewmodel(self.faces.clone(), std::iter::once((self.frame_layout.main, self.window_content.clone())));
+                    self.tx.blocking_send(vm).unwrap();
 
-                    let mainframe = vm.get_main_frame_mut().unwrap();
-                    mainframe.windows.insert(
-                        self.frame_layout.menu_bar,
-                        Window::new(
-                            Arc::new(WindowContent::TextBuffer(TextBuffer {
-                                text: "asd".to_string(),
-                                spans: Vec::new(),
-                            })),
-                            *self.frame_layout.get(self.frame_layout.menu_bar)?,
-                        ),
-                    );
-                    mainframe.dirty = true;
-                    // let (w1, w2) = self.frame_layout.hsplit(self.frame_layout.main)?;
+                    // let mut windows = self.windows.lock().unwrap();
+                    // if windows.remove(&self.frame_layout.main) {
+                    //     // self.frame_layout.split(, direction)
+                    // }
                 }
                 Ok(())
             }
@@ -57,29 +81,18 @@ impl EventHandler for SimpleHandler {
     }
 }
 
-pub fn run() -> anyhow::Result<()> {
+pub fn run(tx: Sender<ViewModel>) -> anyhow::Result<()> {
     // let event_loop = xilem::EventLoop::with_user_event().build()?;
-    let mut viewmodel = ViewModel::new();
     let frame_layout = FrameLayout::new(1920.0, 1080.0);
     // let (w1, w2) = frame_layout.hsplit(frame_layout.main)?;
-    let mut windows = HashMap::new();
-    windows.insert(
-        frame_layout.main,
-        Window::new(
-            Arc::new(WindowContent::TextBuffer(TextBuffer {
-                text: "hello".to_string(),
-                spans: Vec::new(),
-            })),
-            *frame_layout.get(frame_layout.main)?,
-        ),
-    );
-    viewmodel.frames.insert(
-        viewmodel.main_frame_id,
-        FrameState::new(*frame_layout.get(frame_layout.root)?, windows),
-    );
-    let viewmodel = Arc::new(RwLock::new(viewmodel));
-    let vm = viewmodel.clone();
-    let event_handler = Arc::new(SimpleHandler::new(vm, frame_layout));
+
+    let window_content = Arc::new(WindowContent::TextBuffer(TextBuffer {
+        text: "hello".to_string(),
+        spans: Vec::new(),
+    }));
+    // let (tx, rx) = tokio::sync::mpsc::channel(32);
+    let event_handler = Arc::new(SimpleHandler::new(frame_layout, tx));
+    let viewmodel = event_handler.frame_layout.gen_viewmodel(event_handler.faces.clone(), std::iter::empty());
     let state = AppData::new(viewmodel, event_handler);
     let app = Xilem::new(state, app_logic);
     app.run_in(EventLoop::with_user_event())?;
@@ -88,5 +101,9 @@ pub fn run() -> anyhow::Result<()> {
 
 fn main() {
     env_logger::init();
-    run().unwrap();
+    let (tx, rx) = tokio::sync::mpsc::channel(32);
+    RX.get_or_init(|| {
+        tokio::sync::Mutex::new(rx)
+    });
+    run(tx).unwrap();
 }

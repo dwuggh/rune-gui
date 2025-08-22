@@ -2,7 +2,6 @@
 resolver = "3"
 members = [
   "crates/events",
-  "crates/render",
   "rune-gui",
 ]
 
@@ -15,4 +14,4 @@ masonry_winit = { path = "../../xilem/masonry_winit" }
 xilem = { path = "../../xilem/xilem" }
 
 rune-events = { path = "crates/events" }
-render = { path = "crates/render" }
+render = { path = "../rune/crates/render" }

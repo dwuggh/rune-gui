@@ -1,101 +1,66 @@
-use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, RwLock};
+use std::collections::HashMap;
+use std::sync::Arc;
 
-use masonry::core::{BoxConstraints, ChildrenIds, NewWidget};
+use masonry::core::{BoxConstraints, NewWidget, WidgetMut};
+use masonry::kurbo;
 use masonry::{
     core::{Widget, WidgetPod},
     kurbo::Size,
 };
-use render::taffy::NodeId;
+use render::taffy::Layout;
 use render::viewmodel::FrameId;
-use render::{
-    kurbo::{self},
-    viewmodel::ViewModel,
-};
 use rune_events::ui_events::EventHandler;
 
 use super::EmacsWindow;
 
+pub struct WidgetWithLayout {
+    pub widget: WidgetPod<EmacsWindow>,
+    pub layout: Layout,
+}
+
+impl WidgetWithLayout {
+    fn new(widget: WidgetPod<EmacsWindow>, layout: Layout) -> Self {
+        Self { widget, layout }
+    }
+}
+
 pub struct EmacsFrame {
-    pub(crate) viewmodel: Arc<RwLock<ViewModel>>,
-    pub(crate) widgets: HashMap<NodeId, WidgetPod<EmacsWindow>>,
+    pub(crate) widgets: HashMap<u64, WidgetWithLayout>,
     event_handler: Arc<dyn EventHandler>,
+    layout: Layout,
     frame_id: FrameId,
 }
 
 impl EmacsFrame {
-    pub fn new(
-        viewmodel: Arc<RwLock<ViewModel>>,
-        frame_id: FrameId,
-        event_handler: Arc<dyn EventHandler>,
-    ) -> Self {
+    pub fn new(frame_id: FrameId, layout: Layout, event_handler: Arc<dyn EventHandler>) -> Self {
         Self {
-            viewmodel,
             frame_id,
             widgets: HashMap::new(),
             event_handler,
+            layout,
         }
     }
 
-    pub fn update_children(&mut self) {
-        let mut kept_nodes = HashSet::new();
-        let mut nodes_to_add = Vec::new();
-        let mut nodes_to_update = Vec::new();
-        let mut nodes_to_remove = Vec::new();
-        let mut vm = self.viewmodel.write().unwrap();
-        let frame = vm.frames.get_mut(&self.frame_id).unwrap();
-        println!("updating children...");
-        println!("{:?}", frame);
+    pub fn insert_window(this: &mut WidgetMut<'_, Self>, child: EmacsWindow, idx: u64) {
+        println!("inserting window: {idx}");
+        // this.widget.insert_window_inner(child, idx);
+    }
 
-        // Collect all widget node IDs first
-        let widget_node_ids: Vec<_> = frame.windows.keys().copied().collect();
-
-        // Only process nodes that have window data (actual widget nodes)
-        for &node_id in &widget_node_ids {
-            kept_nodes.insert(node_id);
-
-            // Check if this node is new
-            if !self.widgets.contains_key(&node_id) {
-                nodes_to_add.push(node_id);
-            }
-        }
-
-        // Check for dirty windows separately to avoid borrow conflicts
-        for &node_id in &widget_node_ids {
-            if let Some(window) = frame.get_window_mut(node_id)
-                && window.dirty
-            {
-                window.dirty = false;
-                nodes_to_update.push(node_id);
-            }
-        }
-
-        // Find widgets that should be removed (no longer in windows)
-        for &existing_node_id in self.widgets.keys() {
-            if !kept_nodes.contains(&existing_node_id) {
-                nodes_to_remove.push(existing_node_id);
-            }
-        }
-
-        // Remove obsolete widgets
-        for node in nodes_to_remove {
-            self.widgets.remove(&node);
-        }
-
-        // Add new widgets
-        for node in nodes_to_add {
-            if let Some(window) = frame.get_window_mut(node) {
-                let layout = window.layout;
-                let window_widget = NewWidget::new(EmacsWindow::new(&window.content, layout));
-                self.widgets.insert(node, window_widget.to_pod());
-                window.dirty = false;
-            }
-        }
-        println!(
-            "key of widgets: {:?}",
-            self.widgets.keys().collect::<Vec<_>>()
+    pub fn insert_window_inner(&mut self, child: NewWidget<EmacsWindow>, idx: u64) {
+        let layout = child.widget.data.layout;
+        let widget = child.to_pod();
+        self.widgets.insert(
+            idx,
+            WidgetWithLayout {
+                widget,
+                layout,
+            },
         );
-        frame.dirty = false;
+    }
+
+    pub fn child_mut<'t>(this: &'t mut WidgetMut<'_, Self>, id: u64) -> WidgetMut<'t, EmacsWindow> {
+        this.ctx
+            .get_mut(&mut this.widget.widgets.get_mut(&id).unwrap().widget)
     }
 }
 
@@ -105,7 +70,7 @@ impl Widget for EmacsFrame {
     fn register_children(&mut self, ctx: &mut masonry::core::RegisterCtx<'_>) {
         println!("calling register children...");
         for child in self.widgets.values_mut() {
-            ctx.register_child(child);
+            ctx.register_child(&mut child.widget);
         }
     }
 
@@ -119,13 +84,13 @@ impl Widget for EmacsFrame {
         // self.update_children();
 
         println!("calling layout in frame...");
-        let Ok(vm) = self.viewmodel.write() else {
-            return bc.min();
-        };
-        let frame_layout = vm.frames.get(&self.frame_id).unwrap();
 
-        // Only layout widget nodes (those that have window data)
-        for (id, window) in frame_layout.windows.iter() {
+        let root_size = Size::new(
+            self.layout.size.width as f64,
+            self.layout.size.height as f64,
+        );
+
+        for window in self.widgets.values_mut() {
             let child_bc = BoxConstraints::new(
                 Size::new(0., 0.),
                 Size::new(
@@ -138,16 +103,10 @@ impl Widget for EmacsFrame {
                 window.layout.location.y as f64,
             );
 
-            if let Some(child) = self.widgets.get_mut(id) {
-                ctx.run_layout(child, &child_bc);
-                ctx.place_child(child, location);
-            }
+            ctx.run_layout(&mut window.widget, &child_bc);
+            ctx.place_child(&mut window.widget, location);
         }
 
-        let root_size = Size::new(
-            frame_layout.root_layout.size.width as f64,
-            frame_layout.root_layout.size.height as f64,
-        );
         bc.constrain(root_size)
     }
 
@@ -173,11 +132,7 @@ impl Widget for EmacsFrame {
     }
 
     fn children_ids(&self) -> masonry::core::ChildrenIds {
-        let mut ids = ChildrenIds::new();
-        for widget in self.widgets.values() {
-            ids.push(widget.id());
-        }
-        ids
+        self.widgets.values().map(|w| w.widget.id()).collect()
     }
 
     fn on_text_event(
